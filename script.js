@@ -130,7 +130,8 @@
           <p class="item-description">${escapeHTML(item.description)}</p>
           <div class="item-meta"><span>📍 ${escapeHTML(item.location)}</span><span>📅 ${escapeHTML(prettyDate(item.date))}</span></div>
           ${ownerStatus}
-          <div class="card-actions"><button class="button button-primary" data-action="details" data-id="${item.id}">View details</button></div>
+          <div class="card-actions"><button class="button button-primary" data-action="details" data-id="${item.id}">View details</button>
+          ${isOwner(item) ? `<button class="button button-outline button-danger" type="button" data-action="delete" data-id="${item.id}">Delete</button>` : ""}</div>
         </div></article>`;
     }).join("");
     updateStats();
@@ -139,7 +140,30 @@
     return ({Electronics:"📱",Bags:"🎒",Documents:"📄",Accessories:"⌚",Keys:"🔑",Clothing:"🧥",Other:"📦"})[category] || "📦";
   }
   function isOwner(item) {
-    return currentUser && (item.ownerEmail === currentUser.email || item.reporter === currentUser.name);
+    if (!currentUser) return false;
+    const ownerEmail = String(item.ownerEmail || "").trim().toLowerCase();
+    if (ownerEmail && ownerEmail === currentUser.email) return true;
+    return String(item.reporter || "").trim().toLowerCase() === String(currentUser.name || "").trim().toLowerCase();
+  }
+  function deleteItem(id) {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+    if (!isOwner(item)) return showToast("Sign in as the report owner to delete this item.");
+    if (!confirm(`Delete "${item.name}" permanently? This cannot be undone.`)) return;
+    items = items.filter(i => i.id !== id);
+    if (editingId === id) {
+      editingId = null;
+      $("reportForm").reset();
+      $("itemDate").value = today;
+      selectedImage = "";
+      $("imagePreview").classList.add("hidden");
+      $("reportForm").querySelector("button[type=submit]").textContent = "Publish report";
+      $("formMessage").textContent = "";
+    }
+    saveItems();
+    closeModal("details");
+    renderItems();
+    showToast("Report deleted.");
   }
   function showDetails(id) {
     const item = items.find(i => i.id === id); if (!item) return;
@@ -157,7 +181,7 @@
       <button class="button button-primary" type="button" data-action="update-status" data-id="${item.id}">Save status</button>
       <ol class="status-history">${history}</ol>
     </div>` : `<div class="status-tracker readonly"><h3>Status history</h3><ol class="status-history">${history}</ol></div>`;
-    const ownerControls = isOwner(item) ? `<button class="button button-outline" data-action="edit" data-id="${item.id}">Edit report</button><button class="button button-outline" data-action="delete" data-id="${item.id}">Delete report</button>` : "";
+    const ownerControls = isOwner(item) ? `<button class="button button-outline" type="button" data-action="edit" data-id="${item.id}">Edit report</button><button class="button button-outline button-danger" type="button" data-action="delete" data-id="${item.id}">Delete report</button>` : "";
     $("detailsContent").innerHTML = `${image}
       <div class="detail-badges"><span class="type ${item.type}">${item.type.toUpperCase()}</span><span class="status ${trackClass}">${trackLabel.toUpperCase()}</span></div>
       <h2 class="detail-title" id="detailsTitle">${escapeHTML(item.name)}</h2>
@@ -205,12 +229,7 @@
       renderItems();
       showToast(`Status updated to ${trackStatusOf(item)}.`);
     }
-    if (action === "delete") {
-      if (!isOwner(item)) return showToast("Only the report owner can delete this item.");
-      if (confirm("Delete this report permanently?")) {
-        items = items.filter(i => i.id !== id); saveItems(); closeModal("details"); renderItems(); showToast("Report deleted.");
-      }
-    }
+    if (action === "delete") deleteItem(id);
     if (action === "edit") {
       if (!isOwner(item)) return;
       $("reportType").value = item.type; $("itemCategory").value = item.category;
